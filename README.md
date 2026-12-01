@@ -696,3 +696,470 @@ public class NumbersTest {
 }
 
 ![Alt homework14](./images/homework14.png)
+
+### 2048game
+package game;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class game {
+    // 애니메이션을 위해 각 타일의 출발/도착 좌표를 저장하는 클래스
+    public static class TileMove {
+        int fromRow, fromCol;
+        int toRow, toCol;
+        int value;
+
+        TileMove(int fromRow, int fromCol, int toRow, int toCol, int value) {
+            this.fromRow = fromRow;
+            this.fromCol = fromCol;
+            this.toRow = toRow;
+            this.toCol = toCol;
+            this.value = value;
+        }
+    }
+
+    int[][] value = new int[4][4];
+    int score = 0;
+
+    // 직전 턴의 애니메이션용 데이터
+    List<TileMove> lastMoves = new ArrayList<>();
+    boolean[][] mergedCells = new boolean[4][4];
+    int lastSpawnRow = -1;
+    int lastSpawnCol = -1;
+
+    game() {
+        init();
+    }
+
+    void init() {
+        update();
+        update();
+        lastSpawnRow = -1;
+        lastSpawnCol = -1;
+    }
+
+    void update() {
+        List<int[]> emptyCells = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) {
+                if (value[i][j] == 0) {
+                    emptyCells.add(new int[]{i, j});
+                }
+            }
+        }
+
+        if (emptyCells.isEmpty()) return;
+
+        int[] cell = emptyCells.get((int) (Math.random() * emptyCells.size()));
+        value[cell[0]][cell[1]] = (Math.random() < 0.9) ? 2 : 4;
+        lastSpawnRow = cell[0];
+        lastSpawnCol = cell[1];
+    }
+
+    // 4방향 공통 이동 및 경로 기록 로직
+    private boolean executeMove(int[][][] lines) {
+        lastMoves.clear();
+        mergedCells = new boolean[4][4];
+        lastSpawnRow = -1;
+        lastSpawnCol = -1;
+
+        int[][] nextValue = new int[4][4];
+        boolean moved = false;
+
+        for (int[][] line : lines) {
+            // 0이 아닌 타일들의 원래 좌표와 값 수집
+            List<int[]> nonZero = new ArrayList<>();
+            for (int[] pos : line) {
+                int r = pos[0], c = pos[1];
+                if (value[r][c] != 0) {
+                    nonZero.add(new int[]{r, c, value[r][c]});
+                }
+            }
+
+            int dest = 0;
+            int p = 0;
+            while (p < nonZero.size()) {
+                int[] t1 = nonZero.get(p);
+                int destR = line[dest][0];
+                int destC = line[dest][1];
+
+                // 인접한 같은 숫자 합치기
+                if (p + 1 < nonZero.size() && nonZero.get(p + 1)[2] == t1[2]) {
+                    int[] t2 = nonZero.get(p + 1);
+                    lastMoves.add(new TileMove(t1[0], t1[1], destR, destC, t1[2]));
+                    lastMoves.add(new TileMove(t2[0], t2[1], destR, destC, t2[2]));
+
+                    nextValue[destR][destC] = t1[2] * 2;
+                    score += nextValue[destR][destC];
+                    mergedCells[destR][destC] = true;
+                    moved = true;
+
+                    p += 2;
+                } else {
+                    lastMoves.add(new TileMove(t1[0], t1[1], destR, destC, t1[2]));
+                    nextValue[destR][destC] = t1[2];
+
+                    if (t1[0] != destR || t1[1] != destC) {
+                        moved = true;
+                    }
+                    p += 1;
+                }
+                dest++;
+            }
+        }
+
+        if (moved) {
+            value = nextValue;
+            update();
+        }
+        return moved;
+    }
+
+    boolean left() {
+        int[][][] lines = new int[4][4][2];
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) {
+                lines[i][j] = new int[]{i, j};
+            }
+        }
+        return executeMove(lines);
+    }
+
+    boolean right() {
+        int[][][] lines = new int[4][4][2];
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) {
+                lines[i][j] = new int[]{i, 3 - j};
+            }
+        }
+        return executeMove(lines);
+    }
+
+    boolean up() {
+        int[][][] lines = new int[4][4][2];
+        for (int j = 0; j < 4; j++) {
+            for (int i = 0; i < 4; i++) {
+                lines[j][i] = new int[]{i, j};
+            }
+        }
+        return executeMove(lines);
+    }
+
+    boolean down() {
+        int[][][] lines = new int[4][4][2];
+        for (int j = 0; j < 4; j++) {
+            for (int i = 0; i < 4; i++) {
+                lines[j][i] = new int[]{3 - i, j};
+            }
+        }
+        return executeMove(lines);
+    }
+
+    boolean isGameOver() {
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) {
+                if (value[i][j] == 0) return false;
+                if (i < 3 && value[i][j] == value[i + 1][j]) return false;
+                if (j < 3 && value[i][j] == value[i][j + 1]) return false;
+            }
+        }
+        return true;
+    }
+}
+
+###2048player
+
+package game;
+
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+
+public class gamegui extends JFrame {
+    private enum AnimState { IDLE, SLIDING, POPPING }
+
+    private static final int SLIDE_DURATION = 110; // 타일 이동 시간 (ms)
+    private static final int POP_DURATION = 100;   // 합체/생성 팝 효과 시간 (ms)
+    private static final int TIMER_DELAY = 16;     // 약 60 FPS
+
+    private game game;
+    private JLabel scoreLabel;
+    private BoardPanel boardPanel;
+    private boolean hasShownWinMessage = false;
+
+    private AnimState animState = AnimState.IDLE;
+    private long animStartTime = 0;
+    private double animProgress = 0.0;
+    private Timer animTimer;
+
+    public gamegui() {
+        game = new game();
+
+        setTitle("2048 게임");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setResizable(false);
+        setLayout(new BorderLayout());
+
+        // 상단 패널
+        JPanel topPanel = new JPanel(new BorderLayout());
+        topPanel.setBackground(new Color(0xFAF8EF));
+        topPanel.setBorder(BorderFactory.createEmptyBorder(15, 20, 10, 20));
+
+        JLabel titleLabel = new JLabel("2048");
+        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 36));
+        titleLabel.setForeground(new Color(0x776E65));
+
+        JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        rightPanel.setBackground(new Color(0xFAF8EF));
+
+        scoreLabel = new JLabel("점수: 0");
+        scoreLabel.setFont(new Font("SansSerif", Font.BOLD, 18));
+        scoreLabel.setForeground(new Color(0x776E65));
+
+        JButton restartButton = new JButton("다시 시작");
+        restartButton.setFont(new Font("SansSerif", Font.BOLD, 14));
+        restartButton.setBackground(new Color(0x8F7A66));
+        restartButton.setForeground(Color.WHITE);
+        restartButton.setFocusPainted(false);
+        restartButton.setFocusable(false);
+        restartButton.addActionListener(e -> restartGame());
+
+        rightPanel.add(scoreLabel);
+        rightPanel.add(restartButton);
+
+        topPanel.add(titleLabel, BorderLayout.WEST);
+        topPanel.add(rightPanel, BorderLayout.EAST);
+
+        boardPanel = new BoardPanel();
+
+        add(topPanel, BorderLayout.NORTH);
+        add(boardPanel, BorderLayout.CENTER);
+
+        // 애니메이션 타이머 설정
+        animTimer = new Timer(TIMER_DELAY, e -> updateAnimation());
+
+        // 키보드 입력
+        addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                // 빠르게 연속 입력할 경우, 진행 중인 애니메이션을 즉시 마무리하고 다음 이동 처리
+                if (animState != AnimState.IDLE) {
+                    animTimer.stop();
+                    animState = AnimState.IDLE;
+                    boardPanel.repaint();
+                }
+
+                boolean moved;
+                switch (e.getKeyCode()) {
+                    case KeyEvent.VK_LEFT:
+                    case KeyEvent.VK_A:
+                        moved = game.left();
+                        break;
+                    case KeyEvent.VK_RIGHT:
+                    case KeyEvent.VK_D:
+                        moved = game.right();
+                        break;
+                    case KeyEvent.VK_UP:
+                    case KeyEvent.VK_W:
+                        moved = game.up();
+                        break;
+                    case KeyEvent.VK_DOWN:
+                    case KeyEvent.VK_S:
+                        moved = game.down();
+                        break;
+                    default:
+                        return;
+                }
+
+                if (moved) {
+                    scoreLabel.setText("점수: " + game.score);
+                    startAnimation();
+                } else if (game.isGameOver()) {
+                    checkGameState();
+                }
+            }
+        });
+
+        pack();
+        setLocationRelativeTo(null);
+        setVisible(true);
+    }
+
+    private void startAnimation() {
+        animState = AnimState.SLIDING;
+        animStartTime = System.currentTimeMillis();
+        animProgress = 0.0;
+        animTimer.start();
+    }
+
+    private void updateAnimation() {
+        long elapsed = System.currentTimeMillis() - animStartTime;
+
+        if (animState == AnimState.SLIDING) {
+            animProgress = Math.min(1.0, (double) elapsed / SLIDE_DURATION);
+            if (elapsed >= SLIDE_DURATION) {
+                animState = AnimState.POPPING;
+                animStartTime = System.currentTimeMillis();
+                animProgress = 0.0;
+            }
+        } else if (animState == AnimState.POPPING) {
+            animProgress = Math.min(1.0, (double) elapsed / POP_DURATION);
+            if (elapsed >= POP_DURATION) {
+                animState = AnimState.IDLE;
+                animTimer.stop();
+                boardPanel.repaint();
+                checkGameState();
+                return;
+            }
+        }
+        boardPanel.repaint();
+    }
+
+    private void checkGameState() {
+        if (!hasShownWinMessage && hasReached2048()) {
+            hasShownWinMessage = true;
+            JOptionPane.showMessageDialog(this, "축하합니다! 2048을 달성했습니다!\n계속 플레이할 수 있습니다.", "승리!", JOptionPane.INFORMATION_MESSAGE);
+        }
+
+        if (game.isGameOver()) {
+            int choice = JOptionPane.showConfirmDialog(
+                this,
+                "게임 오버! 최종 점수: " + game.score + "\n다시 시작하시겠습니까?",
+                "게임 종료",
+                JOptionPane.YES_NO_OPTION
+            );
+            if (choice == JOptionPane.YES_OPTION) {
+                restartGame();
+            }
+        }
+    }
+
+    private boolean hasReached2048() {
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) {
+                if (game.value[i][j] == 2048) return true;
+            }
+        }
+        return false;
+    }
+
+    private void restartGame() {
+        animTimer.stop();
+        animState = AnimState.IDLE;
+        game = new game();
+        hasShownWinMessage = false;
+        scoreLabel.setText("점수: 0");
+        boardPanel.repaint();
+    }
+
+    private class BoardPanel extends JPanel {
+        private static final int TILE_SIZE = 100;
+        private static final int GAP = 14;
+
+        public BoardPanel() {
+            int size = TILE_SIZE * 4 + GAP * 5;
+            setPreferredSize(new Dimension(size, size));
+            setBackground(new Color(0xBBADA0));
+        }
+
+        private int getCoord(int index) {
+            return GAP + index * (TILE_SIZE + GAP);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g;
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+            // 1. 빈 칸 배경 격자 먼저 그리기
+            for (int i = 0; i < 4; i++) {
+                for (int j = 0; j < 4; j++) {
+                    g2.setColor(getTileColor(0));
+                    g2.fillRoundRect(getCoord(j), getCoord(i), TILE_SIZE, TILE_SIZE, 12, 12);
+                }
+            }
+
+            // 2. 슬라이드 애니메이션 중일 때
+            if (animState == AnimState.SLIDING) {
+                // Ease-out 곡선 (처음엔 빠르고 도착할 때 부드럽게 감속)
+                double ease = 1.0 - Math.pow(1.0 - animProgress, 3);
+                for (game.TileMove m : game.lastMoves) {
+                    double x = getCoord(m.fromCol) + (getCoord(m.toCol) - getCoord(m.fromCol)) * ease;
+                    double y = getCoord(m.fromRow) + (getCoord(m.toRow) - getCoord(m.fromRow)) * ease;
+                    drawTile(g2, x, y, m.value, 1.0);
+                }
+                return;
+            }
+
+            // 3. 평상시 및 팝(Pop) 애니메이션 중일 때
+            for (int i = 0; i < 4; i++) {
+                for (int j = 0; j < 4; j++) {
+                    int val = game.value[i][j];
+                    if (val == 0) continue;
+
+                    double scale = 1.0;
+                    if (animState == AnimState.POPPING) {
+                        if (i == game.lastSpawnRow && j == game.lastSpawnCol) {
+                            // 새로 생긴 타일: 작게 시작해서 100% 크기로 등장
+                            scale = 0.2 + 0.8 * animProgress;
+                        } else if (game.mergedCells[i][j]) {
+                            // 합쳐진 타일: 살짝 커졌다가 원래 크기로 복귀
+                            scale = 1.0 + 0.15 * Math.sin(animProgress * Math.PI);
+                        }
+                    }
+                    drawTile(g2, getCoord(j), getCoord(i), val, scale);
+                }
+            }
+        }
+
+        private void drawTile(Graphics2D g2, double x, double y, int val, double scale) {
+            int size = (int) Math.round(TILE_SIZE * scale);
+            int drawX = (int) Math.round(x + (TILE_SIZE - size) / 2.0);
+            int drawY = (int) Math.round(y + (TILE_SIZE - size) / 2.0);
+
+            g2.setColor(getTileColor(val));
+            g2.fillRoundRect(drawX, drawY, size, size, 12, 12);
+
+            if (val != 0 && scale > 0.3) {
+                g2.setColor(val <= 4 ? new Color(0x776E65) : Color.WHITE);
+                int baseFontSize = val < 100 ? 36 : (val < 1000 ? 30 : 24);
+                int fontSize = Math.max(8, (int) Math.round(baseFontSize * scale));
+                g2.setFont(new Font("SansSerif", Font.BOLD, fontSize));
+
+                String text = String.valueOf(val);
+                FontMetrics fm = g2.getFontMetrics();
+                int textX = drawX + (size - fm.stringWidth(text)) / 2;
+                int textY = drawY + (size - fm.getHeight()) / 2 + fm.getAscent();
+                g2.drawString(text, textX, textY);
+            }
+        }
+
+        private Color getTileColor(int val) {
+            switch (val) {
+                case 0:    return new Color(0xCDC1B4);
+                case 2:    return new Color(0xEEE4DA);
+                case 4:    return new Color(0xEDE0C8);
+                case 8:    return new Color(0xF2B179);
+                case 16:   return new Color(0xF59563);
+                case 32:   return new Color(0xF67C5F);
+                case 64:   return new Color(0xF65E3B);
+                case 128:  return new Color(0xEDCF72);
+                case 256:  return new Color(0xEDCC61);
+                case 512:  return new Color(0xEDC850);
+                case 1024: return new Color(0xEDC53F);
+                case 2048: return new Color(0xEDC22E);
+                default:   return new Color(0x3C3A32);
+            }
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(gamegui::new);
+    }
+}
+![Alt 2048](./images/2048.png)
+
